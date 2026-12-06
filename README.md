@@ -43,13 +43,13 @@ All commands run from this directory with the venv's python. Figures land in
 (regenerates the 3.5 h area-matched state V_40mean + V_30) followed by
 `python figures/comparison.py --timepoint 3.5h` and
 `python figures/error_matrices.py --timepoint 3.5h` -- exercises the whole
-pipeline (build -> simulate -> figures) without the 72 h runs.
+pipeline (build -> simulate -> figures) without the multi-hour runs.
 
 | result | command |
 |---|---|
-| 2-post milestone states (V_30, V_40mean/upper/lower, V_720, V_720mean/upper/lower, V_720truearea, V_7D) | `python simulation.py --geometry 2post` (~40 min) |
-| 3-post states (V_3post, V_3post_truearea) | `python simulation.py --geometry 3post` (~1-2 h) |
-| compaction band states (uncertainty propagation, TODO S4) | `python simulation.py --geometry 2post --compaction-curve upper` and `... --compaction-curve lower` (2 × ~40 min) |
+| 2-post milestone states (V_30, V_40mean/upper/lower, V_720, V_720mean/upper/lower, V_720truearea, V_7D) | `python simulation.py --geometry 2post` (~3-6 h: most steps run at 720 substeps; measured ~30-50 s/step late, faster early) |
+| 3-post states (V_3post, V_3post_truearea) | `python simulation.py --geometry 3post` (~overnight: bigger mesh, ~70 s/step late, runs past 72 h to the true-area crossing) |
+| compaction band states (uncertainty propagation, TODO S4) | `python simulation.py --geometry 2post --compaction-curve upper --clamp-phi` and `... --compaction-curve lower --clamp-phi` (2 × ~10 h; the guard is needed past ~72 h, and the lower band compacts harder) |
 | compaction curve + prediction band ("uncertainty.pdf") | `python figures/compaction_curve.py` |
 | error matrices (eta, theta0) at 3.5 h / 72 h / 7 D | `python figures/error_matrices.py` |
 | sim-vs-experiment comparison panels | `python figures/comparison.py` |
@@ -72,12 +72,17 @@ around by resuming from checkpoints; it is reproducible on Linux with
 `python simulation.py --geometry 2post --paper-ode` (fails at step 57).
 
 `simulation.py` therefore caps the ODE step at 0.5 s by default
-(`config.ODE_DT_MAX`); the trajectory is indistinguishable from the
-historical one (max vertex deviation 1.4e-5 mm at the 3 h checkpoint) and
-runs to completion. `--clamp-phi` additionally enforces the actin budget if
-a sweep candidate is still unstable. Tissue-post contact is handled by
-clamping post-rim vertices (the paper's treatment); `--contact` switches to
-frictionless post-contact projection (experimental, see below).
+(`config.ODE_DT_MAX`); the trajectory reproduces the historical April states
+(1.4e-5 mm at 3 h, 4.3e-4 mm at 72 h). Past ~72 h even dt = 0.5 s is
+marginally unstable -- the accumulated compaction concentrates stress at the
+released rims and tr(Phi) creeps over the actin budget (0.0501 at 72 h,
+0.0508 by 73.2 h, then inversion). The historical run hit the same wall: the
+post-72 h milestone states were never committed. Continuations beyond 72 h
+(and the band-curve runs) therefore use `--clamp-phi`, which projects tr(Phi)
+back onto the actin budget after each ODE step -- a no-op wherever the ODE is
+healthy. Tissue-post contact is handled by clamping post-rim vertices (the
+paper's treatment); `--contact` switches to frictionless post-contact
+projection (experimental, see below).
 
 ## Parameter sweep
 

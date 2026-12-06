@@ -138,9 +138,16 @@ GEOMETRY = {
 # paper's runs advanced the fiber ODE with the full mechanics dt (up to 8 s),
 # which is only marginally stable: with the paper parameters a rim-release
 # kick at t ~ 5.5 h makes tr(Phi) overshoot phi_total and the quadratic
-# stress term blows up (NaN on Linux; the historical macOS runs survived by
-# rounding luck). Capping the ODE step at 0.5 s fixes this with a trajectory
-# indistinguishable from the paper states (max vertex deviation 1.4e-5 mm at
-# the 3 h checkpoint). Use --paper-ode in simulation.py to restore the
-# historical 1-step-per-substep behavior.
+# stress term blows up (NaN on Linux at step 57; the historical macOS runs
+# survived by rounding luck). Capping the ODE step at 0.5 s fixes that and
+# reproduces the April states (max vertex deviation 1.4e-5 mm at the 3 h
+# checkpoint, 4.3e-4 mm at 72 h).
+# PAST ~72 h even dt = 0.5 s is marginally unstable: the accumulated
+# compaction concentrates stress at the released post rims, tr(Phi) creeps
+# above the actin budget (observed: 0.0501 at t = 72 h, 0.0508 by 73.2 h) and
+# the same runaway follows. The historical run hit the same wall -- it never
+# produced the post-72 h milestone states. simulation.py therefore enables
+# --clamp-phi (project tr(Phi) back onto the actin budget after each ODE
+# step; a no-op wherever the ODE is healthy) for continuations beyond 72 h.
+# Use --paper-ode to restore the historical 1-step-per-substep behavior.
 ODE_DT_MAX = 0.5

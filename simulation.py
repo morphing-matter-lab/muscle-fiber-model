@@ -21,6 +21,11 @@ Examples
   # 3-post run (stops at the measured 72 h gel area):
   python simulation.py --geometry 3post
 
+  # band-curve runs (uncertainty propagation; the actin-budget guard is
+  # needed because the post-72 h stress concentration makes the fiber ODE
+  # marginally unstable even at dt = 0.5 s -- see the stability notes):
+  python simulation.py --geometry 2post --compaction-curve upper --clamp-phi
+
   # parameter override for the sweep:
   python simulation.py --geometry 2post --k0 4e-3 --k1 6e-3 --kd 2e-4 \
       --out-dir output/sweep/k0_4e-3
