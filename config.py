@@ -37,6 +37,36 @@ def stretch_factor(t_hours):
     return 1.0 / np.sqrt(compaction_curve(t_hours))
 
 
+# Band curves for the uncertainty-propagation simulations (TODO §4): the
+# population spread of the compaction data is fitted by the same 2-parameter
+# power law with s(0) = 1 (t0 = (1/a)^(-1/b)), i.e. variability is modeled as a
+# slower/faster compaction *rate*. Fitted to the envelope columns of
+# data/area_prediction_intervals.csv (center ± half-width, t in [2, 72] h).
+# This replaces the historical artificial stretch-ramp used to produce the
+# band states (the notebook's linspace(1/sqrt(0.12225), 1/sqrt(0.0824), 1000)),
+# per VWW 11/18: simulate the band *curves*, don't walk the median curve.
+A_CURVE_UPPER = 3.202736   # fit of center + half-width: s_u(35h) = 0.246, s_u(72h) = 0.157
+B_CURVE_UPPER = 0.693651
+A_CURVE_LOWER = 0.671153   # fit of center - half-width: s_l(35h) = 0.109, s_l(72h) = 0.076
+B_CURVE_LOWER = 0.508575
+
+BAND_CURVES = {
+    "upper": (A_CURVE_UPPER, B_CURVE_UPPER),
+    "lower": (A_CURVE_LOWER, B_CURVE_LOWER),
+}
+
+
+def compaction_curve_band(which, t_hours):
+    """Band population curve s_upper / s_lower (rate-scaled power laws)."""
+    a, b = BAND_CURVES[which]
+    t0 = (1 / a) ** (-1 / b)
+    return a * (t0 + np.asarray(t_hours, dtype=float)) ** (-b)
+
+
+def stretch_factor_band(which, t_hours):
+    return 1.0 / np.sqrt(compaction_curve_band(which, t_hours))
+
+
 # ------------------------------------------------------------ milestones ---
 # Measured batch statistics (source: data/area_prediction_intervals.csv and the
 # sample-batch analysis in stats.ipynb). Milestone states are saved when the

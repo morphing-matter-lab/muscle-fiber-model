@@ -19,9 +19,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 GEOMETRY="${GEOMETRY:-2post}"
-K0="${K0:-1e-4:1e-2:16}"
-K1="${K1:-1e-4:1e-2:16}"
-KD="${KD:-1e-4:1e-2:16}"
+K0="${K0:-1e-3:1e-2:10}"
+K1="${K1:-1e-3:1e-2:10}"
+KD="${KD:-1e-4:1e-3:10}"
 NTASKS="${NTASKS:-100}"
 
 # shellcheck disable=SC2086

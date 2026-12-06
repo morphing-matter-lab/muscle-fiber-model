@@ -14,6 +14,9 @@ Usage:  python figures/comparison.py [--timepoint 3.5h|72h|7D|all] [--samples 1 
 
 import argparse
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root
 
 import cv2
 import matplotlib.pyplot as plt

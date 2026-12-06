@@ -101,7 +101,8 @@ def from_8bit_rgb(R, G, B):
 
 
 def read_csv_to_array(filename):
-    with open(filename) as f:
+    # utf-8-sig strips the BOM some editors write into the CSVs
+    with open(filename, encoding="utf-8-sig") as f:
         reader = csv.reader(f)
         data = [list(map(float, row)) for row in reader]
     return np.array(data, dtype=np.float32)

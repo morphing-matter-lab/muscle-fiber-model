@@ -54,9 +54,9 @@ def parse_grid(s):
 def parse_args():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--geometry", choices=["2post", "3post"], default="2post")
-    p.add_argument("--k0", default="1e-4:1e-2:16")
-    p.add_argument("--k1", default="1e-4:1e-2:16")
-    p.add_argument("--kd", default="1e-4:1e-2:16")
+    p.add_argument("--k0", default="1e-3:1e-2:10", help="grid start:stop:count (inclusive)")
+    p.add_argument("--k1", default="1e-3:1e-2:10")
+    p.add_argument("--kd", default="1e-4:1e-3:10")
     p.add_argument("--sigma", type=float, default=config.SIGMA)
     p.add_argument("--n-iter", type=int, default=10000, help="fiber re-equilibration substeps (historical: 10000)")
     p.add_argument("--dt", type=float, default=0.5)

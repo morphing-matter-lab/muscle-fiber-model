@@ -49,6 +49,10 @@ def parse_args():
     p.add_argument("--kd", type=float, default=config.KD, help="de-polymerization rate")
     p.add_argument("--poisson", type=float, default=config.POISSON)
     p.add_argument("--hours", type=float, default=None, help="simulation horizon (default per geometry)")
+    p.add_argument("--compaction-curve", choices=["mean", "upper", "lower"], default="mean",
+                   help="drive the compaction with the fitted band curves (upper/lower population "
+                        "spread) instead of the mean curve; band runs save fixed-time states "
+                        "(3.5 h, 72 h) for the uncertainty figure")
     p.add_argument("--ode-dt", type=float, default=config.ODE_DT_MAX,
                    help="cap on the fiber-ODE step in seconds (0 = paper behavior)")
     p.add_argument("--paper-ode", action="store_true",
@@ -80,7 +84,7 @@ def main():
     geo = config.GEOMETRY[args.geometry]
     out_dir = args.out_dir or geo["out_dir"]
     os.makedirs(out_dir, exist_ok=True)
-    hours = args.hours if args.hours is not None else geo["hours"]
+    hours = args.hours if args.hours is not None else (72 if args.compaction_curve != "mean" else geo["hours"])
     n_steps = int(10 * hours)
     ode_dt_max = 0.0 if args.paper_ode else args.ode_dt
 
@@ -114,7 +118,14 @@ def main():
         clamped = utils.clamped_vertices(P, geo["post_centers"], shift=clamp_shift_for_step(start_step, geo))
         post_centers_arg, post_radius_arg = np.zeros((0, 2)), -1.0
 
-    if args.geometry == "2post":
+    if args.compaction_curve != "mean":
+        # band-curve runs (uncertainty propagation): no area-crossing
+        # milestones; save the fixed experimental timepoints instead
+        milestones = None
+        fixed_saves = {34: f"V_band_{args.compaction_curve}_3h5",
+                       719: f"V_band_{args.compaction_curve}_72h"}
+        names = {}
+    elif args.geometry == "2post":
         milestones = utils.Milestones({
             "40upper": config.AREA_MEAN_35H + config.AREA_HALF_35H,
             "40mean": config.AREA_MEAN_35H,
@@ -131,6 +142,8 @@ def main():
     else:
         milestones = None  # 3-post milestones are a fixed step + an absolute-area stop
         names = {}
+    if milestones is None and args.compaction_curve == "mean":
+        fixed_saves = {}  # mean runs use the geometry branches below
 
     if milestones is not None and args.resume:
         # a resumed run starts past some milestones: consider them already crossed
@@ -159,7 +172,10 @@ def main():
         ode_substeps = max(1, int(np.ceil(dt / ode_dt_max))) if ode_dt_max > 0 else 1
 
         t = (i + np.linspace(0, 1, n_substeps, endpoint=False)) / 10  # hours
-        stretch = config.stretch_factor(t)
+        if args.compaction_curve == "mean":
+            stretch = config.stretch_factor(t)
+        else:
+            stretch = config.stretch_factor_band(args.compaction_curve, t)
 
         fabsim_py.implicit_euler_sqrt(Phi, V, vel, P, F, clamped, stretch, args.poisson, args.sigma,
                                       args.k0, 0, args.k1, args.kd, dt, n_substeps,
@@ -184,7 +200,12 @@ def main():
             clamped = utils.clamped_vertices(P, geo["post_centers"],
                                               shift=clamp_shift_for_step(i + 1, geo))
 
-        if args.geometry == "2post":
+        if args.compaction_curve != "mean":
+            if i in fixed_saves:
+                ratio = np.sum(A) / np.sum(igl.doublearea(P, F))
+                save_state(fixed_saves[i])
+                print(f"  fixed-time state {fixed_saves[i]}: area ratio {ratio:.6f}")
+        elif args.geometry == "2post":
             ratio = np.sum(A) / np.sum(igl.doublearea(P, F))
             for key, name in names.items():
                 if milestones.hit(key, ratio):
@@ -225,7 +246,8 @@ def main():
     with open(os.path.join(out_dir, "run_metadata.json"), "w") as f:
         json.dump({"geometry": args.geometry, "sigma": args.sigma, "k0": args.k0, "k1": args.k1,
                    "kd": args.kd, "poisson": args.poisson, "hours": hours, "ode_dt_max": ode_dt_max,
-                   "clamp_phi": args.clamp_phi, "contact": args.contact, "git": git_rev,
+                   "clamp_phi": args.clamp_phi, "contact": args.contact,
+                   "compaction_curve": args.compaction_curve, "git": git_rev,
                    "mesh": geo["mesh"]}, f, indent=2)
     print(f"done in {(time.time() - t_wall) / 60:.1f} min -> {out_dir}")
     return 0

@@ -1,23 +1,164 @@
-# Installation instructions
+# Aligned fibers: compaction-driven F-actin alignment in cell-laden gels
 
-These instructions will work best on Unix-like systems
+Finite-element model of a myoblast-laden collagen gel compacting between
+rigid posts, coupled to a fiber-orientation evolution law that predicts
+F-actin alignment. Companion code to the paper (PLOS Comp. Bio., in
+preparation). Two mold geometries are supported: **2-post** and **3-post**.
 
-## C++ compilation
+## Layout
 
-Using CMake is the recommended way
 ```
+CMakeLists.txt        nanobind module fabsim_py (the FE model)
+MuscleTissueModel.*   neo-Hookean matrix + anisotropic fiber energy, fiber evolution law
+MuscleTissueElement.* one triangle element (energy/gradient/hessian, PSD-projected)
+main.cpp              python bindings
+config.py             single source of truth: geometry, compaction curve, milestones, parameters
+utils.py              shared helpers (mesh loading, clamping, fiber decomposition, codecs)
+simulation.py         the compaction driver (both geometries, milestone states)
+sweep.py / sweep.sbatch   (k0, k1, kd) parameter sweep, SLURM-array ready
+figures/              figure scripts (one command per paper figure)
+meshing.py            regenerates the 2-post mesh (historical; kept for provenance)
+data/                 experiment images, masks, meshes, simulation states (see below)
+legacy/               dead exploratory code, kept out of the build
+```
+
+## Build
+
+Linux, CMake >= 3.24, compiler with C++20, Python >= 3.11:
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --target install -j4
+cmake --build build --target install -j       # installs fabsim_py*.so next to the sources
 ```
 
-## Python side
+(CHOLMOD is optional and off by default; the solver is Eigen's SimplicialLDLT.)
 
-First, create a virtualenv
+## Reproducing the paper results
+
+All commands run from this directory with the venv's python. Figures land in
+`figures/output/`; simulation states in `data/` (2-post) and `data/3 post/`.
+
+| result | command |
+|---|---|
+| 2-post milestone states (V_30, V_40mean/upper/lower, V_720, V_720mean/upper/lower, V_720truearea, V_7D) | `python simulation.py --geometry 2post` (~40 min) |
+| 3-post states (V_3post, V_3post_truearea) | `python simulation.py --geometry 3post` (~1-2 h) |
+| compaction band states (uncertainty propagation, TODO S4) | `python simulation.py --geometry 2post --compaction-curve upper` and `... --compaction-curve lower` (2 × ~40 min) |
+| compaction curve + prediction band ("uncertainty.pdf") | `python figures/compaction_curve.py` |
+| error matrices (eta, theta0) at 3.5 h / 72 h / 7 D | `python figures/error_matrices.py` |
+| sim-vs-experiment comparison panels | `python figures/comparison.py` |
+| 72 h alignment under the compaction band (upper/mean/lower) | `python figures/uncertainty.py` |
+| 3-post error matrices + comparison | `python figures/three_post.py` |
+| refit the fiber modulus sigma (boundary-shape objective) | `python fit_sigma.py` |
+
+Historical note: `V_7D`, `V_720truearea` and `V_3post_truearea` were never
+committed and were regenerated with `simulation.py`; the remaining states
+regenerate the committed April 2026 ones to within ~1e-5 mm per vertex.
+
+### Numerical stability of the fiber ODE
+
+The fiber evolution law is advanced with explicit Euler. The paper's runs
+used one ODE step per mechanics substep (up to dt = 8 s), which is only
+marginally stable: with the paper parameters a post-rim release kick at
+t ~ 5.5 h can push tr(Phi) past the total actin fraction, and the quadratic
+stress term then blows up. This is what the historical notebook worked
+around by resuming from checkpoints; it is reproducible on Linux with
+`python simulation.py --geometry 2post --paper-ode` (fails at step 57).
+
+`simulation.py` therefore caps the ODE step at 0.5 s by default
+(`config.ODE_DT_MAX`); the trajectory is indistinguishable from the
+historical one (max vertex deviation 1.4e-5 mm at the 3 h checkpoint) and
+runs to completion. `--clamp-phi` additionally enforces the actin budget if
+a sweep candidate is still unstable. Tissue-post contact is handled by
+clamping post-rim vertices (the paper's treatment); `--contact` switches to
+frictionless post-contact projection (experimental, see below).
+
+## Parameter sweep
+
+```bash
+# locally, e.g. a coarse pass:
+python sweep.py --geometry 2post --k0 1e-4:1e-2:16 --k1 1e-4:1e-2:16 \
+    --kd 1e-4:1e-2:16 --local --jobs 16 --fiber-only
+
+# on a SLURM cluster (see sweep.sbatch for the array layout):
+sbatch --array=0-99%20 sweep.sbatch
+python sweep.py --geometry 2post --merge
 ```
-virtualenv .venv
-source .venv/bin/activate
-```
-then, install the required Python packages
-```
-pip install -r requirements.txt
-```
+
+Each candidate re-equilibrates the fiber distribution from the 72 h state at
+fixed compaction (the notebook's sweep method) and is scored against the
+measured 72 h dispersion fields. Unstable candidates are recorded as `inf`
+(the historical grid silently recorded `0`, which made unstable candidates
+look optimal). `--fiber-only` skips the mechanics solve (approximate but
+~100x cheaper); the default matches the historical method.
+
+**Fiber modulus (sigma) fitting.** `fit_sigma.py` reproduces the historical
+pipeline: a fiber-free registration ramp (15 static solves, stretch 1.5 -> 2.9)
+aligns the mesh to the measured image frame, the measured 72 h fiber field
+(mirror-combined across the construct) is sampled onto the mesh, and sigma is
+fitted by Nelder-Mead against the SDF distance of the simulated boundary to the
+measured gel masks. Two honest caveats that the script prints itself:
+- sigma is only weakly identified: the objective is flat (~65 um mean SDF
+  distance anywhere in sigma = 60-90, vs 70 um at 30). The paper's sigma = 74.2
+  sits in that flat basin (with E = 1, sigma is the fiber/matrix stiffness ratio).
+- at large sigma the *static* membrane equilibrium carries ~10 inverted
+  elements at the clamped post rims (the dynamics avoids this via substepping).
+
+**Historical note on the published (k0, k1, kd):** the notebook sweep that
+motivated the paper's parameter choice (cell 29) had an index-shadowing bug
+(`for i in range(2, 5)` for the samples overwrote the outer `i` indexing the
+k0 grid), so its error cube was corrupted: all candidates' errors accumulated
+into row i=4 and the other rows stayed zero. `optim_parameters.py` inherited
+a serial million-simulation loop ahead of its `Parallel` call and scored
+NaN/blowup candidates as 0. The grid therefore needs a clean re-run -- which
+is what `sweep.py`/`sweep.sbatch` are for; its grid defaults follow the
+notebook ranges (k0, k1 in [1e-3, 1e-2], kd in [1e-4, 1e-3], 10 points each,
+full mechanics re-equilibration at dt = 0.5 s for 10,000 steps).
+
+## Data layout and provenance
+
+- `data/<3.5hrs|72h|7D>/` and `data/3 post/`: per-sample F-actin orientation
+  images (8-bit RGB-encoded dispersion and mean-angle PNGs with alpha masks),
+  `mask*.png` tissue masks, and the measured-on-mesh caches
+  (`eta*_measured.npy`, `theta*_measured.npy`, regenerated by the figure
+  scripts).
+- `data/area_prediction_intervals.csv`: the published compaction curve and
+  95% prediction band sampled hourly (source of the area milestones in
+  `config.py`). The batch means behind the fit are hardcoded in
+  `figures/compaction_curve.py` (from the historical `stats.ipynb`,
+  preserved in git history; the original `compaction_data.csv` was lost).
+- `data/top_surface_*.obj`: the 2-post and 3-post meshes.
+- `data/V_*.npy`, `data/Phi_*.npy`: milestone simulation states (also under
+  `data/3 post/` for the 3-post geometry).
+- **Not in git**: the raw microscope CSVs (72-234 MB each; 16x/18x tilescan
+  orientation-angle and pixel-intensity exports from ImageJ). The committed
+  PNGs were derived from them by the historical pipeline (mirror-combining,
+  Gaussian-normalized convolution, von Mises kappa->eta conversion; see
+  `legacy/` and git history for the notebook cells). `data/orientation*.png`,
+  `data/intensity*.png` at the data root are full-resolution intermediates of
+  that pipeline and are reproducible from the CSVs.
+
+## Known simplifications (honest list)
+
+- Tissue-post contact is modeled by clamping post-rim vertices (bonded rim,
+  with a progressive release of the gel-facing half in the 2-post case), not
+  by a contact solver. `simulation.py --contact` offers frictionless
+  projection as an alternative; results differ near the posts.
+- The 3-post run reuses the 2-post compaction curve, although 3-post gels
+  compact less; the simulated 72 h area overshoots the measured one
+  (0.24 vs 0.21), which contributes to the 3-post eta overestimation.
+- Two different "72 h" area constants exist: the fitted curve value at 72 h
+  (0.12225, the V_720mean milestone) and the measured batch mean (0.11901,
+  the V_720truearea milestone). See `config.py`.
+- The simulation panel figures were historically produced through polyscope
+  screenshots (8-bit color round trip); `figures/comparison.py` renders them
+  directly, so panels are visually equivalent but not pixel-identical.
+- The fiber evolution law in the C++ is exposed as `implicit_euler_sqrt`
+  with the paper's k1 passed in the `k2` slot and `k1 = 0` (historical
+  naming). Note that the production law's stress term uses a slightly
+  different I5 normalization than the mechanics' fiber stress (see the
+  docstrings in MuscleTissueModel.h); the "linear" variant that matches the
+  mechanics stress exactly is available as `phi_ode` / `implicit_euler`.
+  Reconciling Eq. 4 in the paper with the code is on the paper-pass TODO.
+- Total actin volume fraction phi_G + phi_F = 0.05 is hardcoded in the C++
+  ODE (the paper normalizes it to 1).

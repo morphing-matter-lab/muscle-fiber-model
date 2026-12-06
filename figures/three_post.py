@@ -15,6 +15,9 @@ Usage:  python figures/three_post.py [--samples 2 3 4] [--state V_3post|V_3post_
 
 import argparse
 import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # repo root
 
 import cv2
 import igl
