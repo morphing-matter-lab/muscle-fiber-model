@@ -115,6 +115,18 @@ measured gel masks. Two honest caveats that the script prints itself:
 - at large sigma the *static* membrane equilibrium carries ~10 inverted
   elements at the clamped post rims (the dynamics avoids this via substepping).
 
+**Regenerated vs published error numbers.** The 72 h matrices regenerated from
+the fresh states land close to the published values (between-sample baselines
+match exactly: 9.0%/8.2%; sim-vs-exp η 13.9% vs 12.5% quoted, θ 8.0% vs 7.9%),
+with the caveat that the paper's Methods describe an *area-matched* 72 h state
+(`V_720truearea`, crossing at t ≈ 175 h on the median trajectory — regenerated
+by extending the run with `--clamp-phi`). At 7 D the θ numbers reproduce
+(12.1%/8.0% with the four imaged samples) but the published η (10.9%) does
+not: the notebook cell behind it compared a leftover-global sim field without
+tissue masking and with broken normalizations, and no surviving recipe
+reproduces it. The release therefore quotes the clean regenerated numbers
+(full audit table in the project TODO).
+
 **Historical note on the published (k0, k1, kd):** the notebook sweep that
 motivated the paper's parameter choice (cell 29) had an index-shadowing bug
 (`for i in range(2, 5)` for the samples overwrote the outer `i` indexing the

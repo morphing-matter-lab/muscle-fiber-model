@@ -117,8 +117,10 @@ def run_timepoint(tp, spec, samples, out_dir):
     eta_meas = measured_eta(spec["data_dir"], samples, V, F)
     theta_meas = measured_theta(spec["data_dir"], samples, V, F)
 
-    # refresh the on-mesh caches next to the data (as error_metrics.py did)
-    for i, (e, t) in enumerate(zip(eta_meas, theta_meas), start=samples[0]):
+    # refresh the on-mesh caches next to the data (as error_metrics.py did);
+    # use the actual sample ids so non-contiguous sets (e.g. 7D: 1, 2, 4)
+    # are not relabeled
+    for i, (e, t) in zip(samples, zip(eta_meas, theta_meas)):
         np.save(os.path.join(spec["data_dir"], f"eta{i}_measured.npy"), e)
         np.save(os.path.join(spec["data_dir"], f"theta{i}_measured.npy"), t)
 
