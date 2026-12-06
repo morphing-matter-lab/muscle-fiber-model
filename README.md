@@ -39,6 +39,12 @@ cmake --build build --target install -j       # installs fabsim_py*.so next to t
 All commands run from this directory with the venv's python. Figures land in
 `figures/output/`; simulation states in `data/` (2-post) and `data/3 post/`.
 
+**Quick smoke path (~10 min):** `python simulation.py --geometry 2post --hours 6`
+(regenerates the 3.5 h area-matched state V_40mean + V_30) followed by
+`python figures/comparison.py --timepoint 3.5h` and
+`python figures/error_matrices.py --timepoint 3.5h` -- exercises the whole
+pipeline (build -> simulate -> figures) without the 72 h runs.
+
 | result | command |
 |---|---|
 | 2-post milestone states (V_30, V_40mean/upper/lower, V_720, V_720mean/upper/lower, V_720truearea, V_7D) | `python simulation.py --geometry 2post` (~40 min) |

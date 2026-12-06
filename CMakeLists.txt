@@ -39,7 +39,7 @@ FetchContent_Declare(TinyAD
   SOURCE_DIR "${ROOT_FOLDER}/deps/TinyAD-src"
 )
 FetchContent_Declare(libigl
-  URL https://github.com/libigl/libigl/archive/refs/tags/v2.6.0.zip
+  URL https://github.com/libigl/libigl/archive/refs/tags/v2.6.1.zip
   SOURCE_DIR "${ROOT_FOLDER}/deps/libigl-src"
 )
 FetchContent_MakeAvailable(eigen nanobind fabsim optim TinyAD libigl)
