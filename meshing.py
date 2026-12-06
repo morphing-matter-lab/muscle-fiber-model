@@ -3,6 +3,8 @@ import polyscope as ps
 import fabsim_py
 import pyvista as pv
 
+# TODO need to fix this: there's multiple versions of this code depending on whether we want two or three posts. The two-post version is the one that is currently being used, but the three-post version is commented out. Both versions need to be available, and the user should be able to select which one they want to use. 
+
 def make_circle(radius, centerX, centerY, n_circle):
   n = len(vertices)
   for i in range(n_circle):
