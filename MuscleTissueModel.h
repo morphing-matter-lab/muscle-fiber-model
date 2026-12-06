@@ -83,19 +83,32 @@ public:
   Eigen::VectorXd I5(const Eigen::Ref<const Eigen::VectorXd> X) const;
 
   /**
-   * Fiber evolution law (Eq. 4 in the paper), explicit Euler over `n` substeps of size `dt`:
+   * Fiber evolution law (paper Eq. 4), explicit Euler over `n` substeps of size `dt`:
    *   dPhi/dt = phi_G (k0/2 I + k1 sigma_F) - kd Phi
    * where phi_G = phi_total - tr(Phi) is the dissolved G-actin volume fraction.
+   * The stress factor (1 - sqrt(tr(Phi)/tr(C Phi))) matches the fiber stress of the
+   * mechanics (MuscleTissueElement::stress). NOTE: the paper's published results were
+   * produced by phi_ODE_sqrt with k1 = 0 (see below); this linear form is kept for
+   * the comparison in the model section.
+   * With `clamp_phi`, tr(Phi) is projected back to phi_total after each substep (the
+   * total actin budget cannot be exceeded); use for runs that would otherwise blow up
+   * at large dt, see README "Numerical stability".
    */
-  Eigen::MatrixXd phi_ODE(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double kd, double dt, int n);
+  Eigen::MatrixXd phi_ODE(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double kd, double dt, int n,
+                          bool clamp_phi = false);
 
   /**
-   * Nonlinear variant of the fiber evolution law (exploration only, not used for the paper):
-   *   dPhi/dt = phi_G (k0/2 I + k1 sqrt(sigma_F) + k2 sigma_F) - kd Phi
-   * where sqrt denotes the matrix square root of the fiber stress. With k1 = 0 this
-   * reduces to the linear law of phi_ODE (paper's Eq. 4 with k1_paper = k2 here).
+   * Fiber evolution law used to generate the published results of the paper
+   * (called with k1 = 0 and the paper's k1 in the k2 slot):
+   *   dPhi/dt = phi_G (k0/2 I + k1 sqrt(sigma_F) + k2 sigma_F_normalized) - kd Phi
+   * where sigma_F_normalized = sigma (1 - tr(Phi)/sqrt(tr(C Phi))) F Phi F^T differs from
+   * the mechanics' fiber stress by the I5 normalization. The matrix square root exists so
+   * that the k1 * sqrt(sigma_F) term can be explored (nonlinear variant tried in
+   * March 2026 and dropped); with k1 = 0 the sqrt(sigma_F)^2 term reduces algebraically
+   * to sigma_F_normalized, leaving a linear-in-stress law.
    */
-  Eigen::MatrixXd phi_ODE_sqrt(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double k2, double kd, double dt, int n);
+  Eigen::MatrixXd phi_ODE_sqrt(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double k2, double kd,
+                               double dt, int n, bool clamp_phi = false);
 
   /// Mean fiber direction for each face, computed from the polar decomposition of the
   /// metric-corrected deformation gradient

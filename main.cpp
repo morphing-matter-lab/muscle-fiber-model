@@ -228,11 +228,12 @@ void phi_ode(nb::DRef<Eigen::MatrixXd> Phi,
              double k1,
              double kd,
              double dt,
-             int n)
+             int n,
+             bool clamp_phi)
 {
   const double young_modulus = 1;
   MuscleTissueModel model(P, F, Phi, young_modulus, poisson_ratio, stretch_factor, sigma_max);
-  Phi = model.phi_ODE(V.reshaped<Eigen::RowMajor>(), k0, k1, kd, dt, n);
+  Phi = model.phi_ODE(V.reshaped<Eigen::RowMajor>(), k0, k1, kd, dt, n, clamp_phi);
 }
 
 /// Fiber evolution only, nonlinear variant: dPhi/dt = phi_G (k0/2 I + k1 sqrt(sigma_F) + k2 sigma_F) - kd Phi.
@@ -248,19 +249,23 @@ void phi_ode_sqrt(nb::DRef<Eigen::MatrixXd> Phi,
                   double k2,
                   double kd,
                   double dt,
-                  int n)
+                  int n,
+                  bool clamp_phi)
 {
   using namespace Eigen;
 
   const double young_modulus = 1;
   MuscleTissueModel model(P, F, Phi, young_modulus, poisson_ratio, stretch_factor, sigma_max);
-  Phi = model.phi_ODE_sqrt(V.reshaped<Eigen::RowMajor>(), k0, k1, k2, kd, dt, n);
+  Phi = model.phi_ODE_sqrt(V.reshaped<Eigen::RowMajor>(), k0, k1, k2, kd, dt, n, clamp_phi);
 }
 
 /// One call of the staggered compaction scheme over `n` substeps of size `dt`, under the
 /// linear fiber evolution law (paper Eq. 4). `stretch_factors` holds one metric correction
 /// 1/sqrt(s(t)) per substep. Vertices in `post_vertices` are clamped; pass `post_centers`
-/// with `post_radius` > 0 to instead resolve post contact by projection.
+/// with `post_radius` > 0 to instead resolve post contact by projection. The fiber ODE is
+/// advanced in `ode_substeps` explicit Euler steps of size dt/`ode_substeps` within each
+/// substep (1 = paper behavior); `clamp_phi` projects tr(Phi) back to the total actin
+/// fraction after each ODE step (see README "Numerical stability").
 void implicit_euler(nb::DRef<Eigen::MatrixXd> Phi,
                     nb::DRef<Eigen::MatrixXd> X,
                     nb::DRef<Eigen::VectorXd> v,
@@ -276,7 +281,9 @@ void implicit_euler(nb::DRef<Eigen::MatrixXd> Phi,
                     double dt,
                     int n,
                     const nb::DRef<Eigen::MatrixXd> &post_centers,
-                    double post_radius)
+                    double post_radius,
+                    int ode_substeps,
+                    bool clamp_phi)
 {
   using namespace Eigen;
   const double young_modulus = 1;
@@ -313,7 +320,7 @@ void implicit_euler(nb::DRef<Eigen::MatrixXd> Phi,
 
     resolve_post_contact(x, v, post_centers, post_radius);
 
-    Phi = model.phi_ODE(x, k0, k1, kd, dt, 1);
+    Phi = model.phi_ODE(x, k0, k1, kd, dt / ode_substeps, ode_substeps, clamp_phi);
   }
 
   X = Map<fsim::Mat2<double>>(x.data(), X.rows(), 2);
@@ -322,6 +329,7 @@ void implicit_euler(nb::DRef<Eigen::MatrixXd> Phi,
 /// Same staggered scheme with the nonlinear fiber evolution law
 /// dPhi/dt = phi_G (k0/2 I + k1 sqrt(sigma_F) + k2 sigma_F) - kd Phi.
 /// This is the variant used to generate the results of the paper (with k1 = 0).
+/// `ode_substeps` and `clamp_phi` control the fiber-ODE resolution as in implicit_euler.
 void implicit_euler_sqrt(nb::DRef<Eigen::MatrixXd> Phi,
                          nb::DRef<Eigen::MatrixXd> X,
                          nb::DRef<Eigen::VectorXd> v,
@@ -338,7 +346,9 @@ void implicit_euler_sqrt(nb::DRef<Eigen::MatrixXd> Phi,
                          double dt,
                          int n,
                          const nb::DRef<Eigen::MatrixXd> &post_centers,
-                         double post_radius)
+                         double post_radius,
+                         int ode_substeps,
+                         bool clamp_phi)
 {
   using namespace Eigen;
   const double young_modulus = 1;
@@ -375,7 +385,7 @@ void implicit_euler_sqrt(nb::DRef<Eigen::MatrixXd> Phi,
 
     resolve_post_contact(x, v, post_centers, post_radius);
 
-    Phi = model.phi_ODE_sqrt(x, k0, k1, k2, kd, dt, 1);
+    Phi = model.phi_ODE_sqrt(x, k0, k1, k2, kd, dt / ode_substeps, ode_substeps, clamp_phi);
   }
 
   X = Map<fsim::Mat2<double>>(x.data(), X.rows(), 2);
@@ -486,20 +496,22 @@ NB_MODULE(fabsim_py, m)
 
   m.def("implicit_euler", &implicit_euler, "Phi"_a, "X"_a, "v"_a, "P"_a, "F"_a, "post_vertices"_a, "stretch_factors"_a,
         "poisson_ratio"_a, "sigma_max"_a, "k0"_a, "k1"_a, "kd"_a, "dt"_a, "n"_a, "post_centers"_a = Eigen::MatrixXd(),
-        "post_radius"_a = -1.0,
+        "post_radius"_a = -1.0, "ode_substeps"_a = 1, "clamp_phi"_a = false,
         "Advance the staggered scheme by n substeps (linear fiber law, paper Eq. 4). Optionally resolves post "
-        "contact by projection when post_radius > 0.");
+        "contact by projection when post_radius > 0; see implicit_euler_sqrt for the ODE resolution options.");
 
   m.def("implicit_euler_sqrt", &implicit_euler_sqrt, "Phi"_a, "X"_a, "v"_a, "P"_a, "F"_a, "post_vertices"_a,
         "stretch_factors"_a, "poisson_ratio"_a, "sigma_max"_a, "k0"_a, "k1"_a, "k2"_a, "kd"_a, "dt"_a, "n"_a,
-        "post_centers"_a = Eigen::MatrixXd(), "post_radius"_a = -1.0,
+        "post_centers"_a = Eigen::MatrixXd(), "post_radius"_a = -1.0, "ode_substeps"_a = 1, "clamp_phi"_a = false,
         "Advance the staggered scheme by n substeps (nonlinear fiber law k0/2 I + k1 sqrt(sigma) + k2 sigma; the "
-        "paper results were generated with k1 = 0).");
+        "paper results were generated with k1 = 0). ode_substeps substeps the fiber ODE within each mechanics "
+        "substep; clamp_phi enforces the total actin budget tr(Phi) <= 0.05 after each ODE step.");
 
   m.def("phi_ode", &phi_ode, "Phi"_a, "V"_a, "P"_a, "F"_a, "stretch_factor"_a, "poisson_ratio"_a, "sigma_max"_a,
-        "k0"_a, "k1"_a, "kd"_a, "dt"_a, "n"_a, "Fiber evolution only, linear law.");
+        "k0"_a, "k1"_a, "kd"_a, "dt"_a, "n"_a, "clamp_phi"_a = false, "Fiber evolution only, linear law.");
   m.def("phi_ode_sqrt", &phi_ode_sqrt, "Phi"_a, "V"_a, "P"_a, "F"_a, "stretch_factor"_a, "poisson_ratio"_a,
-        "sigma_max"_a, "k0"_a, "k1"_a, "k2"_a, "kd"_a, "dt"_a, "n"_a, "Fiber evolution only, nonlinear law.");
+        "sigma_max"_a, "k0"_a, "k1"_a, "k2"_a, "kd"_a, "dt"_a, "n"_a, "clamp_phi"_a = false,
+        "Fiber evolution only, nonlinear law.");
 
   m.def("J", &J, "V"_a, "P"_a, "F"_a, "stretch_factor"_a, "Jacobian determinant per face.");
   m.def("I5", &I5, "V"_a, "P"_a, "F"_a, "orientations"_a, "eta"_a, "stretch_factor"_a, "I5 invariant per face.");

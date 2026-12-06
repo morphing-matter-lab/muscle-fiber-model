@@ -129,7 +129,8 @@ Eigen::VectorXd MuscleTissueModel::I5(const Eigen::Ref<const Eigen::VectorXd> X)
   return Y;
 }
 
-Eigen::MatrixXd MuscleTissueModel::phi_ODE(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double kd, double dt, int n)
+Eigen::MatrixXd MuscleTissueModel::phi_ODE(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double kd, double dt, int n,
+                                           bool clamp_phi)
 {
   using namespace Eigen;
 
@@ -154,6 +155,13 @@ Eigen::MatrixXd MuscleTissueModel::phi_ODE(const Eigen::Ref<const Eigen::VectorX
       Matrix2d dPhi_dt = phi_m * (k0 / 2 * Matrix2d::Identity() + k1 * stress) - kd * Phi;
 
       _elements[i].Phi += dt * dPhi_dt;
+
+      if (clamp_phi)
+      {
+        double tr = _elements[i].Phi.trace();
+        if (tr > 0.05)
+          _elements[i].Phi *= 0.05 / tr;
+      }
     }
   }
 
@@ -164,7 +172,8 @@ Eigen::MatrixXd MuscleTissueModel::phi_ODE(const Eigen::Ref<const Eigen::VectorX
   return Phis;
 }
 
-Eigen::MatrixXd MuscleTissueModel::phi_ODE_sqrt(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double k2, double kd, double dt, int n)
+Eigen::MatrixXd MuscleTissueModel::phi_ODE_sqrt(const Eigen::Ref<const Eigen::VectorXd> X, double k0, double k1, double k2, double kd,
+                                                double dt, int n, bool clamp_phi)
 {
   using namespace Eigen;
 
@@ -200,6 +209,13 @@ Eigen::MatrixXd MuscleTissueModel::phi_ODE_sqrt(const Eigen::Ref<const Eigen::Ve
       Matrix2d dPhi_dt = phi_g * (k0 / 2 * Matrix2d::Identity() + k1 * stress + k2 * stress * stress) - kd * Phi;
 
       _elements[i].Phi += dt * dPhi_dt;
+
+      if (clamp_phi)
+      {
+        double tr = _elements[i].Phi.trace();
+        if (tr > 0.05)
+          _elements[i].Phi *= 0.05 / tr;
+      }
     }
   }
 
