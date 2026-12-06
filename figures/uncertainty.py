@@ -7,7 +7,8 @@ propagated through the mechanics to the predicted dispersion field. Replaces
 the historical artificial stretch-ramp states (the notebook's
 linspace(1/sqrt(0.12225), 1/sqrt(0.08239), 1000)).
 
-States required (all 2-post geometry, saved at the fixed 72 h step):
+States required (all 2-post geometry, saved at the fixed 72 h step; the band
+runs write to their own out-dirs data/band_upper, data/band_lower):
   V_band_upper_72h / Phi_band_upper_72h   (simulation.py --compaction-curve upper)
   V_720            / Phi_720              (simulation.py, mean curve)
   V_band_lower_72h / Phi_band_lower_72h   (simulation.py --compaction-curve lower)
@@ -29,9 +30,9 @@ import config
 import utils
 
 STATES = [
-    ("upper band", ("data", "V_band_upper_72h")),
+    ("upper band", ("data/band_upper", "V_band_upper_72h")),
     ("mean", ("data", "V_720")),
-    ("lower band", ("data", "V_band_lower_72h")),
+    ("lower band", ("data/band_lower", "V_band_lower_72h")),
 ]
 
 

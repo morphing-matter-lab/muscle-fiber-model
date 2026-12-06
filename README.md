@@ -49,7 +49,7 @@ pipeline (build -> simulate -> figures) without the multi-hour runs.
 |---|---|
 | 2-post milestone states (V_30, V_40mean/upper/lower, V_720, V_720mean/upper/lower, V_720truearea, V_7D) | `python simulation.py --geometry 2post` (~3-6 h: most steps run at 720 substeps; measured ~30-50 s/step late, faster early) |
 | 3-post states (V_3post, V_3post_truearea) | `python simulation.py --geometry 3post` (~overnight: bigger mesh, ~70 s/step late, runs past 72 h to the true-area crossing) |
-| compaction band states (uncertainty propagation, TODO S4) | `python simulation.py --geometry 2post --compaction-curve upper --clamp-phi` and `... --compaction-curve lower --clamp-phi` (2 × ~10 h; the guard is needed past ~72 h, and the lower band compacts harder) |
+| compaction band states (uncertainty propagation, TODO S4) | `python simulation.py --geometry 2post --compaction-curve upper --clamp-phi` and `... --compaction-curve lower --clamp-phi` (2 × ~6-10 h, can run in parallel; they write to `data/band_upper/`, `data/band_lower/`; the guard is needed past ~72 h, and the lower band compacts harder) |
 | compaction curve + prediction band ("uncertainty.pdf") | `python figures/compaction_curve.py` |
 | error matrices (eta, theta0) at 3.5 h / 72 h / 7 D | `python figures/error_matrices.py` |
 | sim-vs-experiment comparison panels | `python figures/comparison.py` |

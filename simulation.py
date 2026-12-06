@@ -87,7 +87,14 @@ def clamp_shift_for_step(step, geo):
 def main():
     args = parse_args()
     geo = config.GEOMETRY[args.geometry]
-    out_dir = args.out_dir or geo["out_dir"]
+    if args.out_dir:
+        out_dir = args.out_dir
+    elif args.compaction_curve != "mean":
+        # band runs get their own out-dir so two of them can run in parallel
+        # without clobbering each other's checkpoint/metadata files
+        out_dir = os.path.join(geo["out_dir"], f"band_{args.compaction_curve}")
+    else:
+        out_dir = geo["out_dir"]
     os.makedirs(out_dir, exist_ok=True)
     hours = args.hours if args.hours is not None else (72 if args.compaction_curve != "mean" else geo["hours"])
     n_steps = int(10 * hours)
@@ -252,8 +259,9 @@ def main():
         json.dump({"geometry": args.geometry, "sigma": args.sigma, "k0": args.k0, "k1": args.k1,
                    "kd": args.kd, "poisson": args.poisson, "hours": hours, "ode_dt_max": ode_dt_max,
                    "clamp_phi": args.clamp_phi, "contact": args.contact,
-                   "compaction_curve": args.compaction_curve, "git": git_rev,
-                   "mesh": geo["mesh"]}, f, indent=2)
+                   "compaction_curve": args.compaction_curve,
+                   "resumed_from": args.resume, "resumed_at_step": start_step - 1 if args.resume else None,
+                   "git": git_rev, "mesh": geo["mesh"]}, f, indent=2)
     print(f"done in {(time.time() - t_wall) / 60:.1f} min -> {out_dir}")
     return 0
 
