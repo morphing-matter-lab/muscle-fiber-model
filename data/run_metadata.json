@@ -1,0 +1,19 @@
+{
+  "geometry": "2post",
+  "sigma": 74.2,
+  "k0": 0.008,
+  "k1": 0.008,
+  "kd": 0.0001,
+  "poisson": 0.49,
+  "hours": 92,
+  "ode_dt_max": 0.5,
+  "clamp_phi": true,
+  "contact": false,
+  "compaction_curve": "mean",
+  "git": "692e272",
+  "mesh": "data/top_surface_ultrahighres_deflect.obj",
+  "resumed_from": "data/checkpoint.npz",
+  "resumed_at_step": 720,
+  "clamp_phi_from_step": 721,
+  "clamp_phi_note": "steps 0-720 ran WITHOUT --clamp-phi (ode_dt_max=0.5 s; 2026-12-06 14:12-20:33; that run aborted at step 732 with a rim inversion after tr(Phi) overshot the actin budget). steps 721-919 are this resume run WITH --clamp-phi (no-op wherever the ODE is healthy)."
+}
