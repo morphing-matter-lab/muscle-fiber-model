@@ -4,6 +4,10 @@ set(ROOT_FOLDER "${CMAKE_CURRENT_LIST_DIR}")
 
 find_package(Python 3.8 COMPONENTS Interpreter Development.Module REQUIRED)
 
+# All dependencies are built in-tree and linked into the Python extension module:
+# they must be position-independent on Linux (macOS is PIC by default).
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
 # Dependencies
 include(FetchContent)
 FetchContent_Declare(Eigen EXCLUDE_FROM_ALL
@@ -25,6 +29,10 @@ FetchContent_Declare(optim
 	GIT_TAG 2a2d48917a9b8d588e4174ad879212748ae5bfe4
 	SOURCE_DIR "${ROOT_FOLDER}/deps/optim-src"
 )
+# optim falls back to Eigen's built-in linear solver when CHOLMOD (SuiteSparse) is absent;
+# disabled by default so the project builds without extra system packages. Turn ON for a
+# potentially faster static solve if suitesparse-dev is installed.
+set(WITH_CHOLMOD OFF CACHE BOOL "Compile optim with the CHOLMOD solver")
 FetchContent_Declare(TinyAD
   GIT_REPOSITORY https://github.com/patr-schm/TinyAD.git
   GIT_TAG 81fab13c3884b787c0f03bbbbb95b0f794e54434
@@ -39,8 +47,6 @@ FetchContent_MakeAvailable(eigen nanobind fabsim optim TinyAD libigl)
 igl_include(restricted triangle)
 
 nanobind_add_module(fabsim_py
-	FiberStress.cpp
-	newton.cpp
 	distance.cpp
 	main.cpp
 	data_to_mesh.cpp

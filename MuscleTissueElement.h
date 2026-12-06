@@ -13,7 +13,7 @@ class MuscleTissueElement : public fsim::ElementBase<3>
 {
 public:
   /**
-   * Constructor for the NeoHookeanMURI class
+   * Constructor for MuscleTissueElement
    * @param V  n by 2 list of vertex positions (each row is a vertex)
    * @param face  list of 3 indices, one per vertex of the triangle
    */
@@ -56,7 +56,6 @@ public:
   Eigen::Matrix3d elasticityTensor(const Eigen::Matrix2d &F, double lambda, double mu, double stretch, double sigma) const;
 
   double area;
-  double coeff;
   Eigen::Matrix2d R;
   Eigen::Matrix2d Phi;
 };
