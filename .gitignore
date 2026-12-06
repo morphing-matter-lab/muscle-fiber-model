@@ -18,6 +18,13 @@ data/**/*.csv
 # full-resolution intermediate images at data/ root (regenerated from the CSVs by the
 # image-processing pipeline; the per-sample images under data/<timepoint>/ are committed)
 data/orientation*.png
+
+# transient run artifacts (simulation.py checkpoints / failure dumps, sweep outputs)
+**/checkpoint.npz
+**/failed_state.npz
+output/
+figures/output/
+
 data/intensity*.png
 data/temp.png
 *.ai
