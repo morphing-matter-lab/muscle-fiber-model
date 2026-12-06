@@ -59,7 +59,14 @@ def parse_args():
                         "spread) instead of the mean curve; band runs save fixed-time states "
                         "(3.5 h, 72 h) for the uncertainty figure")
     p.add_argument("--ode-dt", type=float, default=config.ODE_DT_MAX,
-                   help="cap on the fiber-ODE step in seconds (0 = paper behavior)")
+                   help="cap on the fiber-ODE step in seconds (0 = paper ODE)")
+    p.add_argument("--substep-cap", type=int, default=None,
+                   help="cap on the mechanics substep count from the geometry's substep "
+                        "schedule (the fiber ODE keeps its --ode-dt cap via its own "
+                        "sub-cycling). Experimental accuracy/performance knob: the "
+                        "one-shot-linearized implicit Euler is what the validated "
+                        "schedule was tuned for -- validate against milestones before "
+                        "trusting states produced with a cap.")
     p.add_argument("--paper-ode", action="store_true",
                    help="advance the fiber ODE once per mechanics substep (historical behavior)")
     p.add_argument("--clamp-phi", action="store_true",
@@ -180,6 +187,8 @@ def main():
 
     for i in range(start_step, n_steps):
         n_substeps = utils.substeps_for_step(geo["substep_schedule"], i)
+        if args.substep_cap:
+            n_substeps = min(n_substeps, args.substep_cap)
         dt = 360.0 / n_substeps
         ode_substeps = max(1, int(np.ceil(dt / ode_dt_max))) if ode_dt_max > 0 else 1
 
