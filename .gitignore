@@ -23,6 +23,11 @@ data/orientation*.png
 **/checkpoint.npz
 **/failed_state.npz
 **/final_state.npz
+
+# measured-on-mesh caches: derived artifacts -- the figure scripts re-sample
+# the committed orientation PNGs onto the timepoint's simulated state and write
+# these on every run (they are not inputs to anything)
+data/**/*_measured.npy
 output/
 figures/output/
 
