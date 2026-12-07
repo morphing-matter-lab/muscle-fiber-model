@@ -59,6 +59,28 @@ nanobind_add_module(fabsim_py
 	MuscleTissueModel.cpp)
 target_link_libraries(fabsim_py PRIVATE Eigen3::Eigen fabsim optim TinyAD igl::core igl_restricted::triangle)
 
+# Optional CHOLMOD (supernodal) factorization for the implicit-Euler substep
+# system M + dt^2 K. OFF by default: the release build must stay on Eigen's
+# SimplicialLDLT so the committed milestone states keep regenerating
+# bit-identically (the substep loop is bit-deterministic run-to-run). Turn ON
+# for the speed lane once SuiteSparse headers are available
+# (Debian: apt install libsuitesparse-dev / HPC: load the suitesparse module)
+# -- then validate against the milestones: same factorization, different
+# rounding.
+option(WITH_CHOLMOD "Factor the implicit-Euler system with CHOLMOD supernodal LLT" OFF)
+if(WITH_CHOLMOD)
+  find_path(CHOLMOD_INCLUDE_DIR cholmod.h
+            PATHS /usr/include/suitesparse /usr/include /usr/local/include/suitesparse)
+  find_library(CHOLMOD_LIBRARY NAMES cholmod)
+  if(NOT CHOLMOD_INCLUDE_DIR OR NOT CHOLMOD_LIBRARY)
+    message(FATAL_ERROR "WITH_CHOLMOD=ON but SuiteSparse/CHOLMOD not found -- install libsuitesparse-dev")
+  endif()
+  target_include_directories(fabsim_py PRIVATE ${CHOLMOD_INCLUDE_DIR})
+  target_link_libraries(fabsim_py PRIVATE ${CHOLMOD_LIBRARY})
+  target_compile_definitions(fabsim_py PRIVATE FABSIM_CHOLMOD=1)
+  message(STATUS "fabsim_py: substep solver = CHOLMOD supernodal LLT (${CHOLMOD_LIBRARY})")
+endif()
+
 set_target_properties(fabsim_py PROPERTIES
                              CXX_STANDARD 20
                              CXX_STANDARD_REQUIRED ON

@@ -5,6 +5,13 @@
 #include <nanobind/stl/tuple.h>
 #include <nanobind/stl/string.h>
 
+#include <chrono>
+#include <cstdlib>
+
+#ifdef FABSIM_CHOLMOD
+#include <Eigen/CholmodSupport>
+#endif
+
 #include <optim/NewtonSolver.h>
 #include <optim/filter_var.h>
 #include <fsim/CompositeModel.h>
@@ -360,18 +367,46 @@ void implicit_euler_sqrt(nb::DRef<Eigen::MatrixXd> Phi,
 
   SparseMatrix<double> M = per_dof_mass_matrix(P, F);
 
+#ifdef FABSIM_CHOLMOD
+  // speed lane: CHOLMOD supernodal LLT (same math, different rounding -- must be
+  // validated against the milestones before its states are trusted)
+  Eigen::CholmodSupernodalLLT<SparseMatrix<double>> solver;
+#else
+  // release default: the committed milestone states regenerate bit-identically
   SimplicialLDLT<SparseMatrix<double>, Upper> solver;
+#endif
+  const char *fab_solver_name =
+#ifdef FABSIM_CHOLMOD
+      "cholmod-supernodal-LLT";
+#else
+      "eigen-simplicial-LDLT";
+#endif
+  SparseMatrix<double> A;  // system matrix M + dt^2 K (hoisted to time build vs factorize)
+
+  // Coarse per-section timing for the runtime-performance work (TODO S6).
+  // Enabled by the FABSIM_TIMING environment variable; zero cost otherwise.
+  const bool fab_timing = std::getenv("FABSIM_TIMING") != nullptr;
+  const auto fab_ms = [](std::chrono::steady_clock::duration d) {
+    return std::chrono::duration_cast<std::chrono::duration<double, std::milli>>(d).count();
+  };
+  double t_hess = 0, t_mat = 0, t_fact = 0, t_grad = 0, t_solve = 0, t_contact = 0, t_ode = 0, t_loop = 0;
+  const auto fab_t0 = std::chrono::steady_clock::now();
   for (int i = 0; i < n; ++i)
   {
+    const auto s0 = std::chrono::steady_clock::now();
     model.setStretch(stretch_factors[i]);
 
     // Implicit Euler timestep
     SparseMatrix<double> K = model.hessian(x);
     filter_var(K, fixed_idx);
 
+    const auto s1 = std::chrono::steady_clock::now();
+    A = M + dt * dt * K;
+    const auto s1a = std::chrono::steady_clock::now();
     if (i == 0)
-      solver.analyzePattern(M + dt * dt * K);
-    solver.factorize(M + dt * dt * K);
+      solver.analyzePattern(A);
+    solver.factorize(A);
+    const auto s2 = std::chrono::steady_clock::now();
 
     if (solver.info() != Eigen::Success)
     {
@@ -380,12 +415,40 @@ void implicit_euler_sqrt(nb::DRef<Eigen::MatrixXd> Phi,
     }
     VectorXd f = -model.gradient(x);
     filter_var(f, fixed_idx);
+    const auto s3 = std::chrono::steady_clock::now();
     v = solver.solve(M * v + dt * f);
     x += v * dt;
+    const auto s4 = std::chrono::steady_clock::now();
 
     resolve_post_contact(x, v, post_centers, post_radius);
+    const auto s5 = std::chrono::steady_clock::now();
 
     Phi = model.phi_ODE_sqrt(x, k0, k1, k2, kd, dt / ode_substeps, ode_substeps, clamp_phi);
+    const auto s6 = std::chrono::steady_clock::now();
+
+    t_hess += fab_ms(s1 - s0);
+    t_mat += fab_ms(s1a - s1);
+    t_fact += fab_ms(s2 - s1a);
+    t_grad += fab_ms(s3 - s2);
+    t_solve += fab_ms(s4 - s3);
+    t_contact += fab_ms(s5 - s4);
+    t_ode += fab_ms(s6 - s5);
+    t_loop += fab_ms(s6 - s0);
+  }
+  if (fab_timing)
+  {
+    double total = fab_ms(std::chrono::steady_clock::now() - fab_t0);
+    std::cout << "[FABSIM_TIMING] substeps " << n
+              << " | solver " << fab_solver_name
+              << " | hessian " << t_hess << " ms (" << t_hess / n << "/substep)"
+              << " | build(M+dt2K) " << t_mat << " ms (" << t_mat / n << "/substep)"
+              << " | LDLT " << t_fact << " ms (" << t_fact / n << "/substep)"
+              << " | gradient " << t_grad << " ms (" << t_grad / n << "/substep)"
+              << " | solve " << t_solve << " ms (" << t_solve / n << "/substep)"
+              << " | contact " << t_contact << " ms (" << t_contact / n << "/substep)"
+              << " | phi_ODE " << t_ode << " ms (" << t_ode / n << "/substep)"
+              << " | loop-sum " << t_loop << " ms (" << t_loop / n << "/substep)"
+              << " | incl. overhead " << total << " ms\n";
   }
 
   X = Map<fsim::Mat2<double>>(x.data(), X.rows(), 2);
