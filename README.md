@@ -124,8 +124,12 @@ by extending the run with `--clamp-phi`). At 7 D the θ numbers reproduce
 (12.1%/8.0% with the four imaged samples) but the published η (10.9%) does
 not: the notebook cell behind it compared a leftover-global sim field without
 tissue masking and with broken normalizations, and no surviving recipe
-reproduces it. The release therefore quotes the clean regenerated numbers
-(full audit table in the project TODO).
+reproduces it. The early (3 h) row has the same mixed-provenance signature:
+the quoted η 28.2% matches the *time-matched* V_30 (27.8%), the quoted θ 16.5%
+matches the lower-band V_40lower (15.4%), while the Methods doctrine calls
+for the area-matched state — the release therefore quotes the area-matched
+V_40mean row: η 21.9% (between-sample 15.5%), θ 18.7% (21.4%). All clean
+regenerated numbers: full audit table in the project TODO.
 
 **Historical note on the published (k0, k1, kd):** the notebook sweep that
 motivated the paper's parameter choice (cell 29) had an index-shadowing bug
