@@ -117,6 +117,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--timepoint", default="all", choices=list(TIMEPOINTS) + ["all"])
     p.add_argument("--samples", type=int, nargs="+", default=[1, 2, 3])
+    p.add_argument("--state", default=None,
+                   help="override the simulated state for the timepoint (e.g. V_720truearea "
+                        "for the area-matched 72 h comparison; default = the release state)")
     p.add_argument("--out", default="figures/output")
     args = p.parse_args()
     os.makedirs(args.out, exist_ok=True)
@@ -127,6 +130,8 @@ def main():
     for tp in tps:
         spec = TIMEPOINTS[tp]
         state_dir, name = spec["state"]
+        if args.state:
+            name = args.state
         try:
             V = np.load(os.path.join(state_dir, f"{name}.npy"))
             Phi = np.load(os.path.join(state_dir, f"Phi_{name[2:]}.npy"))
@@ -141,7 +146,8 @@ def main():
         fig.colorbar(im, ax=[ax_exp, ax_sim], label=r"$\eta$", shrink=0.85)
         plot_simulation(ax_sim, V, F, Phi, extent)
 
-        out = os.path.join(args.out, f"comparison_{tp}.pdf")
+        out = os.path.join(args.out, f"comparison_{tp}.pdf" if not args.state
+                           else f"comparison_{tp}_{name}.pdf")
         fig.savefig(out, dpi=150, bbox_inches="tight")
         plt.close(fig)
         print(f"wrote {out}")

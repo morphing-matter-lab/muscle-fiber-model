@@ -135,8 +135,11 @@ def run_timepoint(tp, spec, samples, out_dir):
     print(f"sim-vs-exp mean: {np.sum(M_theta[0, :]) / (len(samples)):.4f}   "
           f"exp-vs-exp mean: {np.sum(M_theta[1:, 1:]) / (len(samples) * (len(samples) - 1)):.4f}")
 
-    plot_matrix(M_eta, rf"Differences in dispersion factor $\eta$ (%)", os.path.join(out_dir, f"{tp} eta.pdf"))
-    plot_matrix(M_theta, r"Differences in $\theta_0$ angle (%)", os.path.join(out_dir, f"{tp} theta.pdf"))
+    suffix = "" if spec["state"][1] == TIMEPOINTS[tp]["state"][1] else f"_{spec['state'][1]}"
+    plot_matrix(M_eta, rf"Differences in dispersion factor $\eta$ (%)",
+                os.path.join(out_dir, f"{tp}{suffix} eta.pdf"))
+    plot_matrix(M_theta, r"Differences in $\theta_0$ angle (%)",
+                os.path.join(out_dir, f"{tp}{suffix} theta.pdf"))
     return M_eta, M_theta
 
 
@@ -145,14 +148,20 @@ def main():
     p.add_argument("--timepoint", default="all", choices=list(TIMEPOINTS) + ["all"])
     p.add_argument("--samples", type=int, nargs="+", default=[1, 2, 3],
                    help="experimental samples to include (the paper used 1-3)")
+    p.add_argument("--state", default=None,
+                   help="override the simulated state for the timepoint (e.g. V_720truearea "
+                        "for the area-matched 72 h comparison; default = the release state)")
     p.add_argument("--out", default="figures/output")
     args = p.parse_args()
     os.makedirs(args.out, exist_ok=True)
 
     tps = list(TIMEPOINTS) if args.timepoint == "all" else [args.timepoint]
     for tp in tps:
+        spec = dict(TIMEPOINTS[tp])
+        if args.state:
+            spec["state"] = (spec["state"][0], args.state)
         try:
-            run_timepoint(tp, TIMEPOINTS[tp], tuple(args.samples), args.out)
+            run_timepoint(tp, spec, tuple(args.samples), args.out)
         except FileNotFoundError as e:
             print(f"skipping {tp}: {e} (run simulation.py to generate the missing state)")
 
