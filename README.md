@@ -32,7 +32,11 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target install -j       # installs fabsim_py*.so next to the sources
 ```
 
-(CHOLMOD is optional and off by default; the solver is Eigen's SimplicialLDLT.)
+(The solver is Eigen's SimplicialLDLT. A CHOLMOD option exists — configure with
+`-DWITH_CHOLMOD=ON` — but it was tested on 2026-12-07 and **rejected**: slower
+than the simplicial LDLT on this low-fill 2D system, and its sqrt-based LLT
+inverted rim elements within one late-phase step where the sqrt-free LDLT is
+stable. Leave it off.)
 
 ## Reproducing the paper results
 
