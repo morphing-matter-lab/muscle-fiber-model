@@ -38,8 +38,13 @@ FetchContent_Declare(TinyAD
   GIT_TAG 81fab13c3884b787c0f03bbbbb95b0f794e54434
   SOURCE_DIR "${ROOT_FOLDER}/deps/TinyAD-src"
 )
+# NOTE: the C++ libigl has no v2.6.1/v2.6.2 release tags (v2.6.0 -> v2.6.3).
+# The libigl==2.6.1 pin in requirements.txt is the independently-versioned
+# python bindings (PyPI project "libigl", repo libigl-python-bindings), NOT a
+# C++ release. The production fabsim_py.so was built against v2.6.0 -- keep the
+# C++ fetch pinned there.
 FetchContent_Declare(libigl
-  URL https://github.com/libigl/libigl/archive/refs/tags/v2.6.1.zip
+  URL https://github.com/libigl/libigl/archive/refs/tags/v2.6.0.zip
   SOURCE_DIR "${ROOT_FOLDER}/deps/libigl-src"
 )
 FetchContent_MakeAvailable(eigen nanobind fabsim optim TinyAD libigl)
