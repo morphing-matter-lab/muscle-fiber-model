@@ -124,7 +124,10 @@ by extending the run with `--clamp-phi`). At 7 D the θ numbers reproduce
 (12.1%/8.0% with the four imaged samples) but the published η (10.9%) does
 not: the notebook cell behind it compared a leftover-global sim field without
 tissue masking and with broken normalizations, and no surviving recipe
-reproduces it. The early (3 h) row has the same mixed-provenance signature:
+reproduces it — including area matching (the lower-band state at area 0.140
+scores η 17.1% vs V_7D's 17.5% at 0.162: the error is insensitive to the
+compaction level, so no reachable state gives 10.9%). The early (3 h) row has
+the same mixed-provenance signature:
 the quoted η 28.2% matches the *time-matched* V_30 (27.8%), the quoted θ 16.5%
 matches the lower-band V_40lower (15.4%), while the Methods doctrine calls
 for the area-matched state — the release therefore quotes the area-matched
