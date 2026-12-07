@@ -60,6 +60,10 @@ def parse_args():
     p.add_argument("--sigma", type=float, default=config.SIGMA)
     p.add_argument("--n-iter", type=int, default=10000, help="fiber re-equilibration substeps (historical: 10000)")
     p.add_argument("--dt", type=float, default=0.5)
+    p.add_argument("--ode-dt", type=float, default=0.5,
+                   help="cap on the fiber-ODE step in seconds; sub-cycled inside each mechanics substep "
+                        "(dt/ode-dt substeps). Historical default dt=0.5 gives ode_substeps=1. KEEP AT 0.5: "
+                        "the fiber ODE is only validated at <=0.5 s (8 s NaNs early, drift past 72 h).")
     p.add_argument("--fiber-only", action="store_true",
                    help="advance only the fiber ODE (no mechanics); much cheaper, small deviations")
     p.add_argument("--out-dir", default=None)
@@ -82,13 +86,16 @@ def score_candidate(params, ctx):
 
     try:
         if ctx["fiber_only"]:
+            # (k0, 0, k1, kd): the binding's k1 is the sqrt-stress coefficient and its
+            # k2 slot carries the paper's k1 (the linear-in-sigma_F term; sigma_F =
+            # sigma_hat^2). Same convention as the production simulation.py call.
             fabsim_py.phi_ode_sqrt(Phi, V, ctx["P"], ctx["F"], ctx["stretch"],
                                    config.POISSON, ctx["sigma"], k0, 0, k1, kd, ctx["dt"], ctx["n_iter"])
         else:
             stretch = ctx["stretch_factor"] * np.ones(ctx["n_iter"])
             fabsim_py.implicit_euler_sqrt(Phi, V, vel, ctx["P"], ctx["F"], ctx["clamped"], stretch,
                                           config.POISSON, ctx["sigma"], k0, 0, k1, kd,
-                                          ctx["dt"], ctx["n_iter"])
+                                          ctx["dt"], ctx["n_iter"], ode_substeps=ctx["ode_substeps"])
     except Exception:
         return np.inf
 
@@ -137,11 +144,16 @@ def build_context(args):
     clamped = utils.clamped_vertices(P, config.GEOMETRY[args.geometry]["post_centers"],
                                       shift=spec["clamp_shift"])
 
+    # sub-cycle the fiber ODE inside each mechanics substep so --dt can exceed
+    # the validated fiber-ODE cap without changing the ODE discretization
+    ode_substeps = max(1, int(np.ceil(args.dt / args.ode_dt))) if args.ode_dt > 0 else 1
+
     ctx = dict(P=P, F=F, V_init=V_init, Phi_init=Phi_init, clamped=clamped,
                eta_measured=eta_measured, area_weights=area_weights,
                stretch=1.0 / np.sqrt(spec["stretch"]),
                stretch_factor=1.0 / np.sqrt(spec["stretch"]),
                sigma=args.sigma, dt=args.dt, n_iter=args.n_iter,
+               ode_substeps=ode_substeps,
                fiber_only=args.fiber_only, out_dir=out_dir)
     return ctx
 
