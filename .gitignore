@@ -21,6 +21,7 @@ data/orientation*.png
 
 # transient run artifacts (simulation.py checkpoints / failure dumps, sweep outputs)
 **/checkpoint.npz
+**/checkpoint_*.npz
 **/failed_state.npz
 **/final_state.npz
 

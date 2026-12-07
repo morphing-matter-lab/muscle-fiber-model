@@ -93,6 +93,12 @@ def clamp_shift_for_step(step, geo):
 
 def main():
     args = parse_args()
+    # capture the code state at launch (the run may outlive later commits;
+    # the metadata must record the code that actually executed)
+    try:
+        git_rev = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
+    except Exception:
+        git_rev = "unknown"
     geo = config.GEOMETRY[args.geometry]
     if args.out_dir:
         out_dir = args.out_dir
@@ -260,10 +266,6 @@ def main():
 
     # final state + provenance
     np.savez(os.path.join(out_dir, "final_state.npz"), V=V, Phi=Phi, vel=vel, step=n_steps - 1)
-    try:
-        git_rev = subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
-    except Exception:
-        git_rev = "unknown"
     with open(os.path.join(out_dir, "run_metadata.json"), "w") as f:
         json.dump({"geometry": args.geometry, "sigma": args.sigma, "k0": args.k0, "k1": args.k1,
                    "kd": args.kd, "poisson": args.poisson, "hours": hours, "ode_dt_max": ode_dt_max,
