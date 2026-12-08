@@ -59,7 +59,11 @@ def parse_args():
     p.add_argument("--kd", default="1e-4:1e-3:10")
     p.add_argument("--sigma", type=float, default=config.SIGMA)
     p.add_argument("--n-iter", type=int, default=10000, help="fiber re-equilibration substeps (historical: 10000)")
-    p.add_argument("--dt", type=float, default=0.5)
+    p.add_argument("--dt", type=float, default=0.5,
+                   help="mechanics substep (s). KEEP AT 0.5 for sweep scoring: dt=2 flips "
+                        "candidate-stability classification (the paper's own params invert "
+                        "there) even though it is accurate where it runs -- see "
+                        "tests/spotcheck_fast_mode.py")
     p.add_argument("--ode-dt", type=float, default=0.5,
                    help="cap on the fiber-ODE step in seconds; sub-cycled inside each mechanics substep "
                         "(dt/ode-dt substeps). Historical default dt=0.5 gives ode_substeps=1. KEEP AT 0.5: "
