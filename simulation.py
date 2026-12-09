@@ -191,7 +191,9 @@ def main():
           f"sigma={args.sigma} k0={args.k0} k1={args.k1} kd={args.kd} | "
           f"ode_dt<={ode_dt_max or 'dt (paper)'}s | hours={hours} | out={out_dir}")
 
+    last_step = start_step - 1  # the loop can break early at an area milestone
     for i in range(start_step, n_steps):
+        last_step = i
         n_substeps = utils.substeps_for_step(geo["substep_schedule"], i)
         if args.substep_cap:
             n_substeps = min(n_substeps, args.substep_cap)
@@ -264,14 +266,19 @@ def main():
                                         enabled=True, cmap="turbo")
             ps.screenshot()
 
-    # final state + provenance
-    np.savez(os.path.join(out_dir, "final_state.npz"), V=V, Phi=Phi, vel=vel, step=n_steps - 1)
+    # final state + provenance. last_step, not n_steps - 1: the loop can break
+    # early at an absolute-area milestone (the 3-post truearea stop), and the
+    # 2026-12-09 3-post extension showed why the label must be truthful -- it
+    # recorded its ~186.6 h break state as step 1999 (t=200 h), which would
+    # have mis-dated any resume from that file by ~13 h.
+    np.savez(os.path.join(out_dir, "final_state.npz"), V=V, Phi=Phi, vel=vel, step=last_step)
     with open(os.path.join(out_dir, "run_metadata.json"), "w") as f:
         json.dump({"geometry": args.geometry, "sigma": args.sigma, "k0": args.k0, "k1": args.k1,
                    "kd": args.kd, "poisson": args.poisson, "hours": hours, "ode_dt_max": ode_dt_max,
                    "clamp_phi": args.clamp_phi, "contact": args.contact,
                    "compaction_curve": args.compaction_curve,
                    "resumed_from": args.resume, "resumed_at_step": start_step - 1 if args.resume else None,
+                   "final_step": last_step, "stopped_early": bool(last_step < n_steps - 1),
                    "git": git_rev, "mesh": geo["mesh"]}, f, indent=2)
     print(f"done in {(time.time() - t_wall) / 60:.1f} min -> {out_dir}")
     return 0
