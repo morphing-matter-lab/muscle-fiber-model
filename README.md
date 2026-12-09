@@ -181,7 +181,14 @@ full mechanics re-equilibration at dt = 0.5 s for 10,000 steps).
   projection as an alternative; results differ near the posts.
 - The 3-post run reuses the 2-post compaction curve, although 3-post gels
   compact less; the simulated 72 h area overshoots the measured one
-  (0.24 vs 0.21), which contributes to the 3-post eta overestimation.
+  (0.24 vs 0.21), so release comparisons use the area-matched state
+  (crossing at t=186.5 h). Note the 3-post eta overestimation is NOT a
+  compaction-level artifact: it persists at the area-matched state
+  (corrected matrices, samples 2-4: eta 25.8% vs 11.1% between-sample;
+  the fixed-time 72 h state scores 24.6%, i.e. the error is insensitive
+  to the state) -- the mechanism is the near-isotropic central stress
+  field plus the measured-region/footprint shape mismatch. Evidence:
+  tests/three_post_*.py; full story in TODO (a2c)/(a2d).
 - Two different "72 h" area constants exist: the fitted curve value at 72 h
   (0.12225, the V_720mean milestone) and the measured batch mean (0.11901,
   the V_720truearea milestone). See `config.py`.
