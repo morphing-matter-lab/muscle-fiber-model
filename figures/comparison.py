@@ -2,14 +2,15 @@
 per timepoint (3.5 h, 72 h, 7 D), 2-post geometry.
 
 Replaces exp_results.py + sim_results.py. The experimental panel follows
-exp_results.py exactly (alpha-weighted average of the per-sample dispersion and
-mean-orientation images, white quivers on a 149-pixel grid, 1 mm scale bar).
-The simulation panel renders the deformed mesh directly (tripcolor for the
-dispersion factor eta, quivers sampled on a 66-pixel grid) instead of the
-historical polyscope screenshot + 8-bit re-decode round trip; the vector
-convention matches the original net effect.
-
-Usage:  python figures/comparison.py [--timepoint 3.5h|72h|7D|all] [--samples 1 2 3]
+exp_results.py's image averaging, but renders it in the WORLD frame (the mesh
+frame) per the C++ image mapping in data_to_mesh.cpp: world (0,0) at the image
+center, y up, so the panels and the mesh share coordinates. The historical
+scripts drew the image on extent [0, w/S] x [0, h/S] with origin="lower" --
+upside-down relative to the world frame, with the world origin at a corner --
+which never mattered only because the April sim panel was a standalone
+polyscope screenshot that shared no axes with the image. The 2026-12-09
+regeneration draws the deformed mesh into the same axes and exposed the
+mismatch (the mesh was clipped to its positive quadrant). Usage:  python figures/comparison.py [--timepoint 3.5h|72h|7D|all] [--samples 1 2 3]
 """
 
 import argparse
@@ -34,9 +35,28 @@ TIMEPOINTS = {
 }
 
 
+def _to_mask_grid(img, shape):
+    """Resample a per-sample tile-scan canvas onto the batch mask's canvas
+    through the world mapping of data_to_mesh.cpp (world (0,0) at each
+    image's center, shared WORLD_COORDS_TO_PX). Nearest neighbor -- for a
+    larger canvas this is a centered crop. Identity when the shapes match."""
+    if img.shape[:2] == shape:
+        return img
+    h, w = shape
+    src_h, src_w = img.shape[:2]
+    # target pixel (x, y) -> world ((x - w/2)/S, (h/2 - y)/S) -> source index
+    px = np.clip(np.round(np.arange(w) - w / 2 + src_w / 2).astype(int), 0, src_w - 1)
+    py = np.clip(np.round(np.arange(h) - h / 2 + src_h / 2).astype(int), 0, src_h - 1)
+    return img[py][:, px]
+
+
 def averaged_experiment(data_dir, samples):
     """Alpha-weighted average of the per-sample dispersion and orientation images
-    (exp_results.py logic). Returns (eta, theta, mask) images + world extent."""
+    (exp_results.py logic). Returns (eta, theta, mask) images + world extent.
+
+    Per-sample canvases can differ from the mask's canvas (7D sample 3:
+    2310x7939 vs the mask's 2182x7792; that sample has no mask3.png either).
+    Off-size samples are resampled onto the mask's grid via _to_mask_grid."""
     mask_img = cv2.imread(os.path.join(data_dir, "mask.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
     mask = (mask_img[:, :] > 128).astype(np.float32)
     height, width = mask.shape
@@ -47,10 +67,12 @@ def averaged_experiment(data_dir, samples):
 
     for i in samples:
         img = cv2.imread(os.path.join(data_dir, f"orientation{i}_dispersion.png"), cv2.IMREAD_UNCHANGED)
+        img = _to_mask_grid(img, mask.shape)
         eta_img += utils.from_8bit_rgb(img[:, :, 0], img[:, :, 1], img[:, :, 2]) * 0.5 / 256 * img[:, :, 3]
         alpha += img[:, :, 3]
 
         img = cv2.imread(os.path.join(data_dir, f"orientation{i}_mean.png"), cv2.IMREAD_UNCHANGED)
+        img = _to_mask_grid(img, mask.shape)
         theta = utils.from_8bit_rgb(img[:, :, 0], img[:, :, 1], img[:, :, 2]) * np.pi / 256 + np.pi / 2
         z += (np.cos(theta) + 1j * np.sin(theta)) * img[:, :, 3]
 
@@ -58,25 +80,36 @@ def averaged_experiment(data_dir, samples):
     eta_img *= mask
     theta_img = np.mod(np.angle(z), np.pi)
 
-    extent = [0, width / config.WORLD_COORDS_TO_PX, 0, height / config.WORLD_COORDS_TO_PX]
+    # world frame (the mesh frame) per data_to_mesh.cpp: world (0,0) at the
+    # image center, y up. NOT [0, w/S] x [0, h/S] -- that put the world origin
+    # at the image corner and matched no mesh coordinate.
+    hw, hh = width / (2 * config.WORLD_COORDS_TO_PX), height / (2 * config.WORLD_COORDS_TO_PX)
+    extent = [-hw, hw, -hh, hh]
     return eta_img, theta_img, mask, extent
 
 
 def plot_experiment(ax, eta, theta, mask, extent, quiver_stride=149):
     height, width = mask.shape
-    im = ax.imshow(eta, cmap="turbo", origin="lower", vmin=0, vmax=0.5, extent=extent,
+    # origin="upper": row 0 of the image is its top edge, which is world +y.
+    im = ax.imshow(eta, cmap="turbo", origin="upper", vmin=0, vmax=0.5, extent=extent,
                    aspect="equal", alpha=mask)
     X, Y = np.meshgrid(np.arange(0, width, quiver_stride), np.arange(0, height, quiver_stride))
+    # pixel (X, Y) -> world ((X - w/2)/S, (h/2 - Y)/S); the image's angle
+    # convention is y-down, so the world-frame arrow flips the sine component
+    # (consistent with the validated theta matrix: theta_meas is the mirror of
+    # the world angle -- error_matrices.py reproduces the paper's 7.9% with
+    # the mirrored sim angle).
     U = np.cos(theta)[Y, X] * mask[Y, X]
-    V = np.sin(theta)[Y, X] * mask[Y, X]
-    ax.quiver(X / config.WORLD_COORDS_TO_PX, Y / config.WORLD_COORDS_TO_PX, U, V,
+    V = -np.sin(theta)[Y, X] * mask[Y, X]
+    ax.quiver((X - width / 2) / config.WORLD_COORDS_TO_PX,
+              (height / 2 - Y) / config.WORLD_COORDS_TO_PX, U, V,
               color="white", headlength=0, headaxislength=0, headwidth=0, scale=50, units="width")
     ax.add_artist(AnchoredSizeBar(ax.transData, size=1.0, label="1 mm", loc="lower center",
                                   pad=0.3, color="black", frameon=False, size_vertical=0.02,
                                   fontproperties=FontProperties(size=10),
                                   bbox_to_anchor=(0.9, -0.3), bbox_transform=ax.transAxes))
-    ax.set_xlim(0, width / config.WORLD_COORDS_TO_PX)
-    ax.set_ylim(0, height / config.WORLD_COORDS_TO_PX)
+    ax.set_xlim(extent[0], extent[1])
+    ax.set_ylim(extent[2], extent[3])
     ax.axis("off")
     return im
 
@@ -85,8 +118,9 @@ def plot_simulation(ax, V, F, Phi, extent, quiver_stride=66):
     """Deformed-mesh dispersion field + orientation quivers (replaces the
     polyscope screenshot pipeline of sim_results.py)."""
     _, eta, dirs = utils.extract_parameters(Phi)
-    # net orientation convention of sim_results.py (its double y-flip cancels)
-    theta = np.mod(np.arctan2(-dirs[:, 1], dirs[:, 0]), np.pi)
+    # world-frame fiber angle: the panel draws the mesh in its own frame now;
+    # the historical -y compensated the flipped experimental panel
+    theta = np.mod(np.arctan2(dirs[:, 1], dirs[:, 0]), np.pi)
 
     im = ax.tripcolor(V[:, 0], V[:, 1], F, eta, cmap="turbo", vmin=0, vmax=0.5,
                       shading="flat", rasterized=True)
@@ -139,18 +173,27 @@ def main():
             print(f"skipping {tp}: {e} (run simulation.py to generate the missing state)")
             continue
 
-        eta_img, theta_img, mask, extent = averaged_experiment(spec["data_dir"], args.samples)
+        try:
+            eta_img, theta_img, mask, extent = averaged_experiment(spec["data_dir"], args.samples)
 
-        fig, (ax_exp, ax_sim) = plt.subplots(1, 2, figsize=(9, 4))
-        im = plot_experiment(ax_exp, eta_img, theta_img, mask, extent)
-        fig.colorbar(im, ax=[ax_exp, ax_sim], label=r"$\eta$", shrink=0.85)
-        plot_simulation(ax_sim, V, F, Phi, extent)
+            fig, (ax_exp, ax_sim) = plt.subplots(1, 2, figsize=(9, 4))
+            im = plot_experiment(ax_exp, eta_img, theta_img, mask, extent)
+            fig.colorbar(im, ax=[ax_exp, ax_sim], label=r"$\eta$", shrink=0.85)
+            plot_simulation(ax_sim, V, F, Phi, extent)
 
-        out = os.path.join(args.out, f"comparison_{tp}.pdf" if not args.state
-                           else f"comparison_{tp}_{name}.pdf")
-        fig.savefig(out, dpi=150, bbox_inches="tight")
-        plt.close(fig)
-        print(f"wrote {out}")
+            out = os.path.join(args.out, f"comparison_{tp}.pdf" if not args.state
+                               else f"comparison_{tp}_{name}.pdf")
+            fig.savefig(out, dpi=150, bbox_inches="tight")
+            plt.close(fig)
+            print(f"wrote {out}")
+        except ValueError as e:
+            # One failing timepoint must not silently kill the rest of the
+            # release set; the reason is printed. Canvas mismatches are
+            # handled by the resampling in averaged_experiment (the 7D
+            # sample-3 canvas was the 2026-12-09 case), so anything reaching
+            # this guard is a new issue to investigate, not skip quietly.
+            print(f"skipping {tp}: {e}")
+            continue
 
 
 if __name__ == "__main__":
