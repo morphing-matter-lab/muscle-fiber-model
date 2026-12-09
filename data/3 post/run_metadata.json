@@ -5,13 +5,13 @@
   "k1": 0.008,
   "kd": 0.0001,
   "poisson": 0.49,
-  "hours": 100,
+  "hours": 170.0,
   "ode_dt_max": 0.5,
-  "clamp_phi": false,
+  "clamp_phi": true,
   "contact": false,
-  "git": "8c24331",
-  "mesh": "data/top_surface_3posts_ultrahighres.obj",
-  "git_note": "git field captured at metadata-write time in the pre-ae5cf2a code, which recorded end-of-run HEAD (479be05). The run launched 2026-12-06 ~15:00, i.e. HEAD 8c24331; no simulation.py behavior changed in between that affects a plain --geometry 3post run. Corrected post-hoc.",
-  "wall_minutes": 1437.3,
-  "outcome": "completed the 100 h horizon WITHOUT the true-area crossing (final area 12.33 mm2 vs the 11.5715 mm2 stop; late compaction rate ~0.024 mm2/h and decelerating). tr(Phi) stayed within [0.0498, 0.0500] throughout, unguarded: the 3-post geometry does not exhibit the 2-post post-72 h actin-budget drift. Continued the same day with --clamp-phi --hours 170 from this run final state."
+  "compaction_curve": "mean",
+  "resumed_from": "data/3 post/final_state.npz",
+  "resumed_at_step": 999,
+  "git": "479be05",
+  "mesh": "data/top_surface_3posts_ultrahighres.obj"
 }

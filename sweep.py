@@ -10,6 +10,18 @@ over samples). Candidates that invert the mesh or produce NaNs are recorded
 as +inf (the notebook silently recorded 0 for those, which made unstable
 parameter combos look optimal).
 
+Opt-in `--steady` scores each candidate at the frozen-deformation fiber
+steady state (fiber_steady.py warm-start Newton + stability-adaptive
+straggler fallback). ANALYSIS ONLY -- REJECTED (2026-12-09) as a sweep
+scoring surrogate by tests/spotcheck_steady_mode.py: the steady lane
+inverts the ranking (the exact lane's best candidate scores worst),
+because the historical 5000 s re-equilibration window scores slow
+candidates mid-transient rather than at their equilibria. Also recorded
+there: a 2026-12-09 wiring bug (build_context never set ctx["steady"],
+so --steady silently ran the exact lane inside score_candidate) -- the
+first "validation" agreed with the exact lane to ALL DIGITS, which was
+vacuous, not miraculous. The PSC sweep runs the exact lane.
+
 Grids are given as start:stop:count (inclusive, like numpy.linspace).
 
 Examples
@@ -70,6 +82,14 @@ def parse_args():
                         "the fiber ODE is only validated at <=0.5 s (8 s NaNs early, drift past 72 h).")
     p.add_argument("--fiber-only", action="store_true",
                    help="advance only the fiber ODE (no mechanics); much cheaper, small deviations")
+    p.add_argument("--steady", action="store_true",
+                   help="score by the frozen-V fiber steady state (fiber_steady.py warm-start "
+                        "Newton + adaptive straggler fallback). ANALYSIS ONLY -- REJECTED "
+                        "(2026-12-09) as a sweep scoring surrogate by "
+                        "tests/spotcheck_steady_mode.py: the steady lane inverts the ranking "
+                        "(the 5000 s re-equilibration window scores slow candidates "
+                        "mid-transient, not at equilibrium). Do not use for sweep ranking; "
+                        "the sweep runs the exact lane")
     p.add_argument("--out-dir", default=None)
     # execution modes
     p.add_argument("--local", action="store_true", help="run the full grid locally with joblib")
@@ -89,7 +109,14 @@ def score_candidate(params, ctx):
     vel = np.zeros(ctx["V_init"].shape[0] * 2)
 
     try:
-        if ctx["fiber_only"]:
+        if ctx.get("steady"):
+            import fiber_steady
+            x, res, done, n_fb = fiber_steady.steady_state(ctx["steady_x0"], ctx["Fg"],
+                                                          k0, 0, k1, kd, ctx["sigma"])
+            if not np.isfinite(x).all():
+                return np.inf
+            Phi = fiber_steady.to_flat(fiber_steady.unpack(x))
+        elif ctx["fiber_only"]:
             # (k0, 0, k1, kd): the binding's k1 is the sqrt-stress coefficient and its
             # k2 slot carries the paper's k1 (the linear-in-sigma_F term; sigma_F =
             # sigma_hat^2). Same convention as the production simulation.py call.
@@ -105,7 +132,7 @@ def score_candidate(params, ctx):
 
     if np.isnan(Phi).any() or np.isnan(V).any():
         return np.inf
-    if not ctx["fiber_only"]:
+    if not ctx["fiber_only"] and not ctx.get("steady"):
         import igl
         if np.min(igl.doublearea(V, ctx["F"])) < 0:
             return np.inf
@@ -158,7 +185,13 @@ def build_context(args):
                stretch_factor=1.0 / np.sqrt(spec["stretch"]),
                sigma=args.sigma, dt=args.dt, n_iter=args.n_iter,
                ode_substeps=ode_substeps,
-               fiber_only=args.fiber_only, out_dir=out_dir)
+               fiber_only=args.fiber_only, steady=args.steady, out_dir=out_dir)
+
+    if args.steady:
+        import fiber_steady
+        ctx["Fg"] = fiber_steady.deformation_gradients(V_init, P, F, ctx["stretch"])
+        ctx["steady_x0"] = fiber_steady.pack(fiber_steady.elements(Phi_init))
+
     return ctx
 
 
@@ -171,7 +204,7 @@ def main():
     grid_meta = {"geometry": args.geometry, "k0": k0_grid.tolist(), "k1": k1_grid.tolist(),
                  "kd": kd_grid.tolist(), "sigma": args.sigma, "dt": args.dt,
                  "n_iter": args.n_iter, "fiber_only": args.fiber_only,
-                 "n_combos": len(combos)}
+                 "steady": args.steady, "n_combos": len(combos)}
 
     if args.merge:
         merge(args, grid_meta)
