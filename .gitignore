@@ -25,6 +25,15 @@ data/orientation*.png
 **/failed_state.npz
 **/final_state.npz
 
+# transient replay out-dirs for the 2026-12-10 convention-table state rebuilds
+# (V_35 / the 72h curve-time state / the 7D time-matched replay); the extracted
+# production states are committed at data/ root -- these dirs are deleted after
+# extraction and hold only bit-identical re-derivations of committed states
+data/time35/
+data/doctrine72/
+data/doctrine72_b/
+data/replay240/
+
 # measured-on-mesh caches: derived artifacts -- the figure scripts re-sample
 # the committed orientation PNGs onto the timepoint's simulated state and write
 # these on every run (they are not inputs to anything)
