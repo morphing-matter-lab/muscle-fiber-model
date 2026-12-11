@@ -10,7 +10,7 @@ upside-down relative to the world frame, with the world origin at a corner --
 which never mattered only because the April sim panel was a standalone
 polyscope screenshot that shared no axes with the image. The 2026-12-09
 regeneration draws the deformed mesh into the same axes and exposed the
-mismatch (the mesh was clipped to its positive quadrant). Usage:  python figures/comparison.py [--timepoint 3.5h|72h|7D|all] [--samples 1 2 3]
+mismatch (the mesh was clipped to its positive quadrant). Usage:  python figures/comparison.py [--timepoint 3.5h|72h|7D|all] [--samples 1 2 3] [--paper]
 
 Release mapping (decided 2026-12-11, TODO b2i): the simulation state is
 time-matched to each batch's actual imaging time -- 3.5 h -> V_40mean (the
@@ -152,6 +152,32 @@ def plot_simulation(ax, V, F, Phi, extent, quiver_stride=66):
     return im
 
 
+def paper_figure(out_dir, samples):
+    """The paper's 3-row release figure (fig:comparison): one row per
+    timepoint -- 4 h, 72 h, 7 days post-differentiation -- with the
+    simulation on the LEFT and the averaged experimental panel on the
+    RIGHT (the published caption's layout) and a shared colorbar.
+    Release states per the 2026-12-11 decision (TODO b2i): the
+    TIMEPOINTS defaults (V_40mean, V_720, V_240)."""
+    P, F = utils.load_mesh(config.GEOMETRY["2post"]["mesh"])
+    fig, axes = plt.subplots(3, 2, figsize=(9, 12))
+    rows = [("3.5h", "4"), ("72h", "72"), ("7D", "240")]
+    for ax_row, (tp, label) in zip(axes, rows):
+        spec = TIMEPOINTS[tp]
+        state_dir, name = spec["state"]
+        V = np.load(os.path.join(state_dir, f"{name}.npy"))
+        Phi = np.load(os.path.join(state_dir, f"Phi_{name[2:]}.npy"))
+        eta_img, theta_img, mask, extent = averaged_experiment(spec["data_dir"], samples)
+        plot_simulation(ax_row[0], V, F, Phi, extent)
+        im = plot_experiment(ax_row[1], eta_img, theta_img, mask, extent)
+        ax_row[0].set_title(rf"$t = {label}\,$h", loc="left", fontsize=11)
+    fig.colorbar(im, ax=axes, label=r"$\eta$", shrink=0.85)
+    out = os.path.join(out_dir, "comparison_paper.pdf")
+    fig.savefig(out, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--timepoint", default="all", choices=list(TIMEPOINTS) + ["all"])
@@ -159,9 +185,16 @@ def main():
     p.add_argument("--state", default=None,
                    help="override the simulated state for the timepoint (e.g. V_720truearea "
                         "for the area-matched 72 h comparison; default = the release state)")
+    p.add_argument("--paper", action="store_true",
+                   help="render the paper's 3-row release figure (comparison_paper.pdf): "
+                        "one row per timepoint, simulation left, experiment right")
     p.add_argument("--out", default="figures/output")
     args = p.parse_args()
     os.makedirs(args.out, exist_ok=True)
+
+    if args.paper:
+        paper_figure(args.out, args.samples)
+        return
 
     P, F = utils.load_mesh(config.GEOMETRY["2post"]["mesh"])
     tps = list(TIMEPOINTS) if args.timepoint == "all" else [args.timepoint]
