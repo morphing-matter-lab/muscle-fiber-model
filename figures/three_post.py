@@ -255,7 +255,11 @@ def main():
     extent = [min(img_extent[0], V[:, 0].min()), max(img_extent[1], V[:, 0].max()),
               min(img_extent[2], V[:, 1].min()), max(img_extent[3], V[:, 1].max())]
 
-    fig, (ax_exp, ax_sim) = plt.subplots(1, 2, figsize=(11, 5.5))
+    # simulation on the LEFT axes, experiment on the RIGHT -- the paper
+    # caption convention (fig:comparison_3_posts) and the layout of the
+    # main release figure (comparison.py --paper). Caught by the 12/11
+    # visual acceptance check: the panels were reversed before.
+    fig, (ax_sim, ax_exp) = plt.subplots(1, 2, figsize=(11, 5.5))
     im = ax_exp.imshow(eta_w, cmap="turbo", origin="upper", vmin=0, vmax=0.5,
                        extent=img_extent, aspect="equal", alpha=(mask_w > 128).astype(float))
     fig.colorbar(im, ax=[ax_exp, ax_sim], label=r"$\eta$", shrink=0.8)
