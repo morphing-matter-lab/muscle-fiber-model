@@ -11,6 +11,11 @@ which never mattered only because the April sim panel was a standalone
 polyscope screenshot that shared no axes with the image. The 2026-12-09
 regeneration draws the deformed mesh into the same axes and exposed the
 mismatch (the mesh was clipped to its positive quadrant). Usage:  python figures/comparison.py [--timepoint 3.5h|72h|7D|all] [--samples 1 2 3]
+
+Release mapping (decided 2026-12-11, TODO b2i): the simulation state is
+time-matched to each batch's actual imaging time -- 3.5 h -> V_40mean (the
+early batch imaged at ~4.0 h; timing ambiguity), 72 h -> V_720, 7 D -> V_240
+(72 h of compaction + 7 days of differentiation).
 """
 
 import argparse
@@ -31,7 +36,7 @@ import utils
 TIMEPOINTS = {
     "3.5h": dict(state=("data", "V_40mean"), data_dir="data/3.5hrs"),
     "72h": dict(state=("data", "V_720"), data_dir="data/72h"),
-    "7D": dict(state=("data", "V_7D"), data_dir="data/7D"),
+    "7D": dict(state=("data", "V_240"), data_dir="data/7D"),
 }
 
 

@@ -2,8 +2,11 @@
 orientation theta0, per timepoint (3.5 h, 72 h, 7 D).
 
 Port of error_metrics.py (which handled one timepoint at a time via commented
-switches). The simulation state is area-matched to the measured batch mean:
-  3.5 h -> V_40mean   72 h -> V_720   7 D -> V_7D
+switches). Release mapping (decided 2026-12-11, TODO b2i): the simulation
+state is time-matched to each batch's actual imaging time:
+  3.5 h -> V_40mean (early batch imaged at ~4.0 h; timing ambiguity, TODO b2i)
+  72 h  -> V_720
+  7 D   -> V_240 (72 h of compaction + 7 days of differentiation = 240 h)
 Each matrix entry is the area-weighted mean absolute difference normalized by
 the value range (0.5 for eta, pi/2 for theta0). Row/column 0 is the
 simulation, 1..n are the experimental samples.
@@ -30,7 +33,7 @@ import utils
 TIMEPOINTS = {
     "3.5h": dict(state=("data", "V_40mean"), data_dir="data/3.5hrs"),
     "72h": dict(state=("data", "V_720"), data_dir="data/72h"),
-    "7D": dict(state=("data", "V_7D"), data_dir="data/7D"),
+    "7D": dict(state=("data", "V_240"), data_dir="data/7D"),
 }
 
 
